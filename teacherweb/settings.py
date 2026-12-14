@@ -1,4 +1,5 @@
 """Settings for the Django-only Teacher Web application."""
+import hashlib
 import os
 from pathlib import Path
 
@@ -16,6 +17,9 @@ if ENV_FILE.exists():
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 DEBUG = os.environ.get("DJANGO_DEBUG", "0" if ON_VERCEL else "1") == "1"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY and ON_VERCEL and os.environ.get("DATABASE_URL"):
+    # Alohida kalit kiritilmagan bo‘lsa, uni faqat serverga ma’lum bo‘lgan baza manzilidan (paroli bilan) hosil qilamiz.
+    SECRET_KEY = hashlib.sha256(b"teacherweb-secret-key:" + os.environ["DATABASE_URL"].encode()).hexdigest()
 if not SECRET_KEY:
     if not DEBUG:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY muhit o‘zgaruvchisini kiriting.")

@@ -3,7 +3,7 @@ import os
 import subprocess
 import sys
 
-REQUIRED = ("DATABASE_URL", "DJANGO_SECRET_KEY")
+REQUIRED = ("DATABASE_URL",)
 LIVE = ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")
 
 missing = [name for name in REQUIRED if not os.environ.get(name)]
