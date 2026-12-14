@@ -2,6 +2,9 @@
 import os
 from pathlib import Path
 
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 ENV_FILE = BASE_DIR / ".env"
 if ENV_FILE.exists():
@@ -10,9 +13,19 @@ if ENV_FILE.exists():
         if line and not line.startswith("#") and "=" in line:
             key, value = line.split("=", 1)
             os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "local-development-key-change-before-deploy")
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+DEBUG = os.environ.get("DJANGO_DEBUG", "0" if ON_VERCEL else "1") == "1"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY muhit o‘zgaruvchisini kiriting.")
+    SECRET_KEY = "local-development-key-change-before-deploy"
 ALLOWED_HOSTS = [host.strip() for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host.strip()]
+# Vercel har bir deploy manzilini shu o‘zgaruvchilarda beradi. O‘z domeningizni DJANGO_ALLOWED_HOSTS ga qo‘shing.
+ALLOWED_HOSTS += [os.environ[name] for name in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL", "VERCEL_URL") if os.environ.get(name)]
+if ON_VERCEL:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
 # HTTPS proksi ortida ishlaganda, masalan: https://maktab.example.uz
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
 
@@ -49,7 +62,11 @@ TEMPLATES = [{
 }]
 WSGI_APPLICATION = "teacherweb.wsgi.application"
 ASGI_APPLICATION = "teacherweb.asgi.application"
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": os.environ.get("DJANGO_DB_PATH", str(BASE_DIR / "db.sqlite3"))}}
+if os.environ.get("DATABASE_URL"):
+    # Pooler (PgBouncer) orqali ulanishda server kursorlari ishlamaydi.
+    DATABASES = {"default": dj_database_url.parse(os.environ["DATABASE_URL"]) | {"DISABLE_SERVER_SIDE_CURSORS": True}}
+else:
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": os.environ.get("DJANGO_DB_PATH", str(BASE_DIR / "db.sqlite3"))}}
 AUTH_USER_MODEL = "school.User"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -64,8 +81,10 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+WHITENOISE_USE_FINDERS = True  # collectstatic qilinmagan bo‘lsa ham uslub va skriptlar ochiladi
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "uploads"
+FILE_UPLOADS = not ON_VERCEL  # Vercel diskiga yozib bo‘lmaydi: tashqi xotira ulanmaguncha fayl maydonlari yashiriladi
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"

@@ -2,3 +2,5 @@ Django>=6.1,<6.2
 livekit-api>=2.0,<3
 whitenoise>=6.12,<7
 certifi
+dj-database-url>=3,<4
+psycopg[binary]>=3.2,<4

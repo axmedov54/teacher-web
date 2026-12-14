@@ -61,6 +61,14 @@ Docker bilan: `.env` ga `LIVEKIT_API_URL=http://livekit:7880` va `LIVEKIT_NODE_I
 
 **HTTPS majburiy:** brauzerlar kamera va mikrofonni faqat HTTPS (yoki `localhost`) sahifada beradi. Reverse proxy ortida `.env` ga `DJANGO_CSRF_TRUSTED_ORIGINS=https://maktab.example.uz` ni yozing.
 
+### Vercel
+
+1. Vercel loyihasida **Storage → Create Database → Neon (Postgres)** ni ulang. `DATABASE_URL` o‘zi qo‘shiladi. SQLite Vercel’da ishlamaydi.
+2. **Settings → Environment Variables** ga `DJANGO_SECRET_KEY` (uzun tasodifiy qiymat), `LIVEKIT_URL`, `LIVEKIT_API_KEY` va `LIVEKIT_API_SECRET` ni kiriting.
+3. **Deployments → Redeploy**. Jadvallarni `vercel_build.py` yaratadi. O‘qituvchi `/signup/` sahifasida ro‘yxatdan o‘tadi.
+
+O‘z domeningiz bo‘lsa, uni `DJANGO_ALLOWED_HOSTS` ga yozing. Vercel’da fayl yuklash o‘chiq (disk faqat o‘qiladi): topshiriqqa matn, materialga havola qo‘shiladi.
+
 ### Video sifati
 
 Dars sahifasidagi «Video va ovoz sozlamalari»da o‘qituvchi kamera va ekran sifatini (720p–5K) va qurilmalarni, o‘quvchi esa qabul qilish sifatini tanlaydi. Tugmalar ostida haqiqiy o‘lcham, tezlik va sifatni nima cheklayotgani ko‘rinadi.

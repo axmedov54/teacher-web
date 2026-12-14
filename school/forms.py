@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.utils import timezone
 from .models import Attendance, Conversation, Homework, Material, Membership, Payment, StudyGroup, Submission, User
@@ -7,7 +8,9 @@ from .models import Attendance, Conversation, Homework, Material, Membership, Pa
 class UzbekFormMixin:
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for field in self.fields.values():
+        for name, field in list(self.fields.items()):
+            if isinstance(field, forms.FileField) and not settings.FILE_UPLOADS:
+                del self.fields[name]
             field.widget.attrs.setdefault("class", "input")
 
 
