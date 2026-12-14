@@ -108,3 +108,4 @@ static/           # uslublar, jonli dars skripti va LiveKit brauzer SDK
 livekit.yaml      # LiveKit media server sozlamalari
 uploads/          # foydalanuvchi biriktirgan fayllar
 ```
+# teacher-web
