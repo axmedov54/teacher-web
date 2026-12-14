@@ -1,0 +1,11 @@
+{% extends 'school/base.html' %}{% load static %}
+{% block title %}Jonli dars{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">JONLI EFIR</span><h1>Jonli dars</h1></div></div>
+<section class="panel">
+  <div class="panel-heading"><h2>Guruhlaringiz</h2></div>
+  <div class="live-list"{% if request.user.role == 'STUDENT' %} data-live-status="{% url 'live_status' %}?all=1" aria-live="polite"{% endif %}>{% include 'school/_live_groups.html' with show_idle=True %}</div>
+  {% if not live_groups %}<p class="empty">{% if request.user.role == 'TEACHER' %}Avval guruh yarating — <a href="{% url 'groups' %}">Guruhlar</a>.{% else %}Sizga hali guruh biriktirilmagan.{% endif %}</p>{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}{% if request.user.role == 'STUDENT' %}<script src="{% static 'live-status.js' %}" defer></script>{% endif %}{% endblock %}

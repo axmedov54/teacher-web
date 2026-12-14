@@ -1,0 +1,20 @@
+{% extends 'school/base.html' %}
+{% block title %}Chat{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">ALOQA</span><h1>Chat</h1></div></div>
+<div class="chat-layout">
+  <aside class="panel conversation-list">
+    <h2>Suhbatlar</h2>
+    <form method="post" class="form-stack conversation-create">{% csrf_token %}<input type="hidden" name="action" value="create">
+      {% for field in conversation_form %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="error">{{ error }}</small>{% endfor %}</div>{% endfor %}
+      <button class="button quiet full" type="submit">Yangi suhbat</button>
+    </form>
+    {% for conversation in conversations %}<a class="conversation-link {% if active.pk == conversation.pk %}selected{% endif %}" href="?c={{ conversation.pk }}">{% if conversation.group %}{{ conversation.group.name }}<small>Guruh chati</small>{% else %}{{ conversation.title|default:'Suhbat' }}<small>{% for person in conversation.participants.all %}{% if person.pk != request.user.pk %}{{ person.display_name }}{% endif %}{% endfor %}</small>{% endif %}</a>{% empty %}<p class="muted">Suhbatlar hali yo‘q.</p>{% endfor %}
+  </aside>
+  <section class="panel chat-panel">
+    {% if active %}<div class="messages-list">{% for message in active.messages.all %}<article class="chat-message {% if message.sender_id == request.user.id %}mine{% endif %}"><small>{{ message.sender.display_name }} · {{ message.created_at }}</small><p>{{ message.text }}</p></article>{% empty %}<p class="empty">Birinchi xabarni yuboring.</p>{% endfor %}</div>
+      <form method="post" class="form-stack">{% csrf_token %}<div class="field">{{ form.text }}</div><button class="button primary" type="submit">Xabar yuborish</button></form>
+    {% else %}<p class="empty">Suhbatni tanlang yoki yangi suhbat yarating.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

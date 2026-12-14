@@ -1,0 +1,4 @@
+Django>=6.1,<6.2
+livekit-api>=2.0,<3
+whitenoise>=6.12,<7
+certifi

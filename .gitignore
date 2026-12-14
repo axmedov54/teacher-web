@@ -1,31 +1,24 @@
-# Kutubxonalar
-node_modules/
-
-# Muhit o'zgaruvchilari (sirlarni hech qachon repoga qo'ymang!)
-.env
-.env.*
-!.env.example
-
-# Build natijalari
-dist/
-build/
-
-# Yuklangan fayllar (ishlash paytida hosil bo'ladi)
-uploads/
-backend/uploads/
-
-# Loglar
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
 *.log
-npm-debug.log*
-yarn-error.log*
 
-# OS / editor
+# Django data and uploaded files
+db.sqlite3
+uploads/
+staticfiles/
+.env
+
+# Local editor metadata
 .DS_Store
-Thumbs.db
 .vscode/
 .idea/
 
-# Prisma lokal bazalar
-backend/prisma/*.db
+# Local demo logins and database backups
+demo-accounts.txt
+db.sqlite3.backup-*
 
-.vercel
+# Old local database (contains a user record)
+teacher.db

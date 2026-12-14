@@ -1,0 +1,32 @@
+{% load static %}<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="O‘quv markazi boshqaruv platformasi">
+  <title>{% block title %}Teacher Web{% endblock %} · Teacher Web</title>
+  <link rel="stylesheet" href="{% static 'school.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">T</span><span>Teacher<span class="brand-accent">Web</span><small>O‘QUV MARKAZI</small></span></a>
+    {% if request.user.is_authenticated %}
+    <nav class="nav" aria-label="Asosiy menyu">
+      <a href="{% url 'dashboard' %}">Bosh sahifa</a>
+      {% if request.user.role == 'TEACHER' %}
+      <a href="{% url 'live_index' %}">Jonli dars</a><a href="{% url 'groups' %}">Guruhlar</a><a href="{% url 'students' %}">O‘quvchilar</a><a href="{% url 'materials' %}">Materiallar</a><a href="{% url 'homework' %}">Vazifalar</a><a href="{% url 'attendance' %}">Davomat</a><a href="{% url 'statistics' %}">Statistika</a><a href="{% url 'payments' %}">To‘lovlar</a>
+      {% elif request.user.role == 'STUDENT' %}
+      <a href="{% url 'live_index' %}">Jonli dars</a><a href="{% url 'student_group' %}">Guruhim</a><a href="{% url 'student_homework' %}">Vazifalar</a><a href="{% url 'student_grades' %}">Baholar</a><a href="{% url 'student_materials' %}">Materiallar</a><a href="{% url 'student_payments' %}">To‘lovlar</a>
+      {% else %}<a href="{% url 'admin_teachers' %}">O‘qituvchilar</a>{% endif %}
+      <a href="{% url 'chat' %}">Chat</a><a href="{% url 'notifications' %}">Bildirishnomalar</a><a href="{% url 'settings_page' %}">Profil</a>
+    </nav>
+    <div class="account"><span>{{ request.user.display_name }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link-button" type="submit">Chiqish</button></form></div>
+    {% endif %}
+  </header>
+  <main class="shell">
+    {% if messages %}<div class="messages">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">Teacher Web · O‘quv markazini boshqarish</footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

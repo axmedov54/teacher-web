@@ -1,0 +1,11 @@
+.git
+.venv
+__pycache__
+*.py[cod]
+.env
+teacher.db
+db.sqlite3
+uploads
+staticfiles
+demo-accounts.txt
+db.sqlite3.backup-*

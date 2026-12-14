@@ -1,0 +1,8 @@
+{% extends 'school/base.html' %}{% load school_tags %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">BOSHQARUV</span><h1>{{ title }}</h1></div>{% if mark_all %}<form method="post">{% csrf_token %}<button class="button quiet" type="submit">Hammasini o‘qilgan deb belgilash</button></form>{% endif %}</div>
+<section class="panel table-panel"><div class="table-scroll"><table><thead><tr>{% for key,label in columns %}<th>{{ label }}</th>{% endfor %}</tr></thead><tbody>
+{% for item in items %}<tr>{% for key,label in columns %}<td>{{ item|field_value:key }}</td>{% endfor %}</tr>{% empty %}<tr><td class="empty" colspan="{{ columns|length }}">{{ empty_text|default:'Ma’lumot topilmadi.' }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

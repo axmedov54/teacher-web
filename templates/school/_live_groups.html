@@ -1,0 +1,13 @@
+{% for group in live_groups %}{% with lesson=group.active_lessons.0 %}{% if lesson or show_idle %}
+<article class="group-card live-card {% if lesson %}is-live{% endif %}">
+  <div class="avatar">{{ group.name|slice:':1' }}</div>
+  <div class="grow"><h3>{{ group.name }}</h3>
+    <p>{% if lesson %}<span class="live-dot"></span>Jonli efirda · {{ lesson.started_at|time:'H:i' }} dan beri{% else %}{{ group.lesson_days|default:'Jadval kiritilmagan' }}{% if group.lesson_time %} · {{ group.lesson_time|time:'H:i' }}{% endif %}{% endif %}</p></div>
+  {% if request.user.role == 'TEACHER' %}
+    {% if lesson %}<a class="button primary" href="{% url 'live_room' lesson.pk %}">Darsga qaytish</a>
+    <form method="post" action="{% url 'live_end' lesson.pk %}">{% csrf_token %}<button class="button quiet" type="submit">Tugatish</button></form>
+    {% else %}<form method="post" action="{% url 'live_start' group.pk %}">{% csrf_token %}<button class="button primary" type="submit">Jonli darsni boshlash</button></form>{% endif %}
+  {% elif lesson %}<a class="button primary" href="{% url 'live_room' lesson.pk %}">Jonli darsga qo‘shilish</a>
+  {% else %}<span class="muted">Dars boshlanmagan</span>{% endif %}
+</article>
+{% endif %}{% endwith %}{% endfor %}
