@@ -63,6 +63,7 @@ def _room_api(method, request):
     try:
         return _call(method, request)
     except (api.ServerError, aiohttp.ClientError, TimeoutError, ValueError) as error:
+        logger.warning("LiveKit %s bajarilmadi: %s", method, error)
         raise LiveError("Jonli dars serveri javob bermayapti.") from error
 
 
