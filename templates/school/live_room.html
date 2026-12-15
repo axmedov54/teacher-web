@@ -1,7 +1,7 @@
 {% extends 'school/base.html' %}{% load static %}
 {% block title %}Jonli dars — {{ group.name }}{% endblock %}
 {% block content %}
-<div id="live-room" data-teacher="{{ is_teacher|yesno:'1,' }}"
+<div id="live-room" data-teacher="{{ is_teacher|yesno:'1,' }}" data-teacher-identity="user-{{ group.teacher_id|stringformat:'d' }}"
   data-token-url="{% url 'live_token' lesson.pk %}" data-state-url="{% url 'live_state' lesson.pk %}" data-message-url="{% url 'live_message' lesson.pk %}">
   {% csrf_token %}
   <div class="page-heading live-heading"><div><span class="eyebrow">JONLI DARS</span><h1>{{ group.name }}</h1></div>
@@ -27,6 +27,7 @@
         {% if is_teacher %}<form id="end-form" method="post" action="{% url 'live_end' lesson.pk %}">{% csrf_token %}<button class="button danger" type="submit">Darsni tugatish</button></form>
         {% else %}<a class="button danger" href="{% url 'live_index' %}">Darsdan chiqish</a>{% endif %}
       </div>
+      <div class="live-mic"><span id="mic-state" role="status" hidden></span>{% if is_teacher %}<meter id="mic-level" min="0" max="1" aria-label="Mikrofon ovozi balandligi" hidden></meter>{% endif %}</div>
       <p id="stats" class="live-stats"></p>
       <details id="settings" class="panel live-students"><summary>Video va ovoz sozlamalari</summary><div class="live-settings">
         {% if is_teacher %}

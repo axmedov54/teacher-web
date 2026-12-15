@@ -27,3 +27,4 @@
 @media(max-width:650px){.live-card{flex-wrap:wrap}.live-card .button{width:100%}.live-card form{width:100%}.live-controls .button{flex:1 1 140px}.live-controls form{display:flex;flex:1 1 140px}.live-chat-form textarea{font-size:16px}}
 .live-stats{margin:0 0 14px;min-height:17px;text-align:center;color:var(--muted);font-size:12px}
 .live-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:14px}.live-settings .hint{grid-column:1/-1;margin:0}
+.live-mic{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin-top:12px;font-size:13px;color:var(--muted)}.live-mic .warning{color:#b42318;font-weight:700}.live-mic meter{width:120px;height:12px}

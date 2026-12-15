@@ -2,7 +2,7 @@
 // Ruxsatlar bu yerda emas, serverda tekshiriladi: token faqat shu guruh a’zosiga beriladi.
 (() => {
   const root = document.getElementById("live-room");
-  const { Room, RoomEvent, Track, DisconnectReason, ConnectionState, VideoPreset, VideoQuality, createLocalVideoTrack } = LivekitClient;
+  const { Room, RoomEvent, Track, DisconnectReason, ConnectionState, VideoPreset, VideoQuality, createLocalVideoTrack, createAudioAnalyser } = LivekitClient;
   const $ = (id) => document.getElementById(id);
   const isTeacher = root.dataset.teacher === "1";
   const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
@@ -155,8 +155,7 @@
     $("live-badge").classList.toggle("offline", !connected);
     $("live-badge-text").textContent = finished ? "TUGADI" : connected ? "JONLI" : "ULANMOQDA…";
     const students = room ? [...room.remoteParticipants.values()] : [];
-    // Efirga faqat o‘qituvchi chiqa oladi, shuning uchun o‘quvchida trek beruvchi yagona ishtirokchi — o‘qituvchi.
-    const teacher = isTeacher ? room?.localParticipant : students.find((person) => person.trackPublications.size);
+    const teacher = isTeacher ? room?.localParticipant : room?.remoteParticipants.get(root.dataset.teacherIdentity);
     const live = (source) => {
       const publication = finished ? null : teacher?.getTrackPublication(source);
       return publication?.track && !publication.isMuted ? publication.track : null;
@@ -170,6 +169,7 @@
     $("main-video").classList.toggle("mirror", isTeacher && main === camera);
     $("pip-video").classList.toggle("mirror", isTeacher);
     $("placeholder").hidden = Boolean(main);
+    showMicState(connected && teacher ? live(Track.Source.Microphone) : undefined);
     if (!isTeacher) {
       watched = { main: teacher?.getTrackPublication(screen ? Track.Source.ScreenShare : Track.Source.Camera), pip: teacher?.getTrackPublication(Track.Source.Camera) };
       applyWatchQuality();
@@ -187,6 +187,42 @@
       return item;
     }));
   }
+
+  // ---------- Mikrofon holati: o‘chiqligi yoki ovoz kirmayotgani darhol bilinsin ----------
+  let meter = null;
+
+  // `track`: trek — yoqilgan, null — o‘chiq, undefined — hali noma’lum.
+  function showMicState(track) {
+    $("mic-state").hidden = track === undefined;
+    if (!isTeacher) {
+      setMicText(track ? "🎙 O‘qituvchining mikrofoni yoqilgan" : "🔇 O‘qituvchining mikrofoni o‘chiq", !track);
+      return;
+    }
+    const source = track?.mediaStreamTrack; // boshqa mikrofon tanlansa almashadi
+    if (meter?.source !== source) {
+      meter?.cleanup();
+      meter = source ? { source, ...createAudioAnalyser(track, { cloneTrack: true }), startedAt: Date.now(), heard: false } : null;
+    }
+    $("mic-level").hidden = !meter;
+    if (meter) showMicLevel();
+    else setMicText("🔇 Mikrofon o‘chiq — o‘quvchilar sizni eshitmayapti", true);
+  }
+
+  function setMicText(text, warning) {
+    const state = $("mic-state");
+    if (state.textContent !== text) state.textContent = text; // ekran o‘quvchi dastur bir xil matnni takrorlamasin
+    state.classList.toggle("warning", warning);
+  }
+
+  function showMicLevel() {
+    if (!meter) return;
+    const volume = meter.calculateVolume();
+    if (volume > 0.02) meter.heard = true;
+    const silent = !meter.heard && Date.now() - meter.startedAt > 6000;
+    $("mic-level").value = Math.min(1, volume * 2);
+    setMicText(silent ? "⚠️ Mikrofondan ovoz kelmayapti. Gapirib ko‘ring yoki pastdagi sozlamadan boshqa mikrofon tanlang." : "🎙 Mikrofon yoqilgan", silent);
+  }
+  if (isTeacher) setInterval(showMicLevel, 150);
 
   function setButton(button, on, onText, offText, enabled) {
     button.setAttribute("aria-pressed", String(on));
@@ -259,6 +295,7 @@
   // ---------- O‘qituvchi: kamera, mikrofon, ekran ----------
   function deviceError(error, name) {
     if (!navigator.mediaDevices) return `${name} ishlashi uchun sayt HTTPS orqali ochilishi kerak.`;
+    if (error.name === "NotAllowedError" && /system/i.test(error.message)) return `${name}ni kompyuter bloklagan. Tizim sozlamalari → Privacy & Security bo‘limida brauzerga ruxsat bering va brauzerni qayta oching.`;
     if (error.name === "NotAllowedError") return `${name}ga ruxsat berilmadi. Brauzer manzil satridagi belgidan ruxsat bering va qayta urinib ko‘ring.`;
     if (error.name === "NotFoundError") return `${name} topilmadi. Qurilma ulanganini tekshiring.`;
     if (error.name === "NotReadableError") return `${name}ni boshqa dastur band qilgan bo‘lishi mumkin. Uni yopib, qayta urinib ko‘ring.`;
@@ -309,9 +346,12 @@
     }
   }
 
+  // Internet sekin bo‘lsa, avval ovoz o‘tsin: video ovozni siqib chiqarmasin.
+  const MIC_PUBLISH = { audioPreset: { maxBitrate: 48_000, priority: "high" } };
+
   async function setDevice(kind, on) {
     try {
-      await (kind === "mic" ? room.localParticipant.setMicrophoneEnabled(on) : setCamera(on));
+      await (kind === "mic" ? room.localParticipant.setMicrophoneEnabled(on, undefined, MIC_PUBLISH) : setCamera(on));
       wanted[kind] = on;
     } catch (error) {
       wanted[kind] = false;
