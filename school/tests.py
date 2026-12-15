@@ -182,3 +182,11 @@ class LiveLessonTests(TestCase):
         with override_settings(LIVEKIT_API_KEY=""):
             with self.assertRaises(live.LiveError):
                 live.start_lesson(self.group)
+
+
+@override_settings(CANONICAL_HOST="maktab.example", DEPLOYMENT_HOSTS={"eski-deploy.example"}, ALLOWED_HOSTS=["maktab.example", "eski-deploy.example"])
+class CanonicalHostTests(TestCase):
+    def test_temporary_address_redirects_to_the_main_site(self):
+        response = self.client.get("/live/?a=1", headers={"host": "eski-deploy.example"})
+        self.assertRedirects(response, "https://maktab.example/live/?a=1", fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("login"), headers={"host": "maktab.example"}).status_code, 200)

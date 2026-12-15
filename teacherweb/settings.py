@@ -30,6 +30,9 @@ ALLOWED_HOSTS += [os.environ[name] for name in ("VERCEL_PROJECT_PRODUCTION_URL",
 if ON_VERCEL:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+# Har bir production deployning vaqtinchalik manzili eski holatida qotib qoladi, shuning uchun asosiy manzilga yo‘naltiriladi.
+CANONICAL_HOST = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "") if os.environ.get("VERCEL_ENV") == "production" else ""
+DEPLOYMENT_HOSTS = ({os.environ.get("VERCEL_URL"), os.environ.get("VERCEL_BRANCH_URL")} - {None, "", CANONICAL_HOST}) if CANONICAL_HOST else set()
 # HTTPS proksi ortida ishlaganda, masalan: https://maktab.example.uz
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
 
@@ -47,6 +50,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "teacherweb.middleware.CanonicalHostMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
