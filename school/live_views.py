@@ -9,9 +9,9 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from . import live
+from . import live, recordings
 from .forms import MessageForm
-from .models import Conversation, LiveLesson, LiveSpeaker, StudyGroup, User
+from .models import Conversation, LiveLesson, LiveRecording, LiveSpeaker, StudyGroup, User
 from .views import role_required
 
 CHAT_PAGE_SIZE = 100
@@ -69,7 +69,8 @@ def live_room(request, lesson_id):
         live.end_stale_lessons([lesson.group])
         messages.info(request, "Bu jonli dars tugagan.")
         return redirect("live_index")
-    return render(request, "school/live_room.html", {"lesson": lesson, "group": lesson.group, "is_teacher": request.user.role == User.Role.TEACHER})
+    return render(request, "school/live_room.html", {"lesson": lesson, "group": lesson.group, "is_teacher": request.user.role == User.Role.TEACHER,
+                                                    "can_record": recordings.is_configured()})
 
 
 @require_POST
@@ -114,6 +115,7 @@ def live_state(request, lesson_id):
     return JsonResponse({
         "live": True,
         "messages": [message_data(item, request.user) for item in reversed(chat[:CHAT_PAGE_SIZE])],
+        "recording": lesson.recordings.filter(status=LiveRecording.Status.UPLOADING).exists(),
         "speakers": {live.participant_identity(item.student_id): item.allowed for item in speakers},
     })
 
@@ -166,6 +168,10 @@ def change_speaker(lesson, student, allowed):
 @require_POST
 @role_required(User.Role.TEACHER)
 def live_end(request, lesson_id):
-    live.end_lesson(get_lesson(request.user, lesson_id))
+    lesson = get_lesson(request.user, lesson_id)
+    live.end_lesson(lesson)
+    if lesson.recordings.filter(status=LiveRecording.Status.READY).exists():
+        messages.success(request, "Jonli dars tugatildi va yozuvi saqlandi.")
+        return redirect("recording_list")
     messages.success(request, "Jonli dars tugatildi.")
     return redirect("live_index")

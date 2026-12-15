@@ -17,5 +17,7 @@ env = {**os.environ, "DATABASE_URL": os.environ.get("DATABASE_URL_UNPOOLED") or 
 subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"], check=True, env=env)
 subprocess.run([sys.executable, "manage.py", "collectstatic", "--noinput"], check=True, env=env)
 # LiveKit manzili va kalitlari haqiqatan ishlashini ko‘rsatadi. Xato bo‘lsa ham sayt chiqadi, faqat jonli dars ishlamaydi.
+if subprocess.run([sys.executable, "manage.py", "check_recordings"], env=env).returncode:
+    print("OGOHLANTIRISH: yozuvlar xotirasi ishlamadi, darslar yozib olinmaydi.")
 if subprocess.run([sys.executable, "manage.py", "check_livekit"], env=env).returncode:
     print("OGOHLANTIRISH: LiveKit ulanmadi, LIVEKIT_ qiymatlarini tekshiring.")

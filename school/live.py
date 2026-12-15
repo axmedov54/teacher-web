@@ -17,6 +17,7 @@ from django.db.models import Prefetch
 from django.utils import timezone
 from livekit import api
 
+from . import recordings
 from .models import LiveLesson, LiveSpeaker, StudyGroup, User
 
 logger = logging.getLogger(__name__)
@@ -167,6 +168,7 @@ def end_lesson(lesson):
         status=LiveLesson.Status.ENDED, ended_at=timezone.now())
     if ended:
         close_room(lesson.room_name)
+        recordings.finish_all(lesson)
 
 
 def end_stale_lessons(groups):

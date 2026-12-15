@@ -266,3 +266,51 @@ class LiveSpeaker(models.Model):
         verbose_name = "Darsda gapiruvchi"
         verbose_name_plural = "Darsda gapiruvchilar"
         constraints = [models.UniqueConstraint(fields=["lesson", "student"], name="one_speaker_record_per_lesson")]
+
+
+class LiveRecordingQuerySet(models.QuerySet):
+    def accessible_to(self, user):
+        return self.filter(lesson__group__in=StudyGroup.objects.accessible_to(user))
+
+
+class LiveRecording(models.Model):
+    """Jonli darsning video yozuvi. Sahifa dars ichida yangilansa, bitta darsda bir nechta qism bo‘ladi."""
+
+    class Status(models.TextChoices):
+        UPLOADING = "UPLOADING", "Yozilmoqda"
+        READY = "READY", "Tayyor"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    lesson = models.ForeignKey(LiveLesson, on_delete=models.CASCADE, related_name="recordings")
+    key = models.CharField(max_length=200, unique=True, editable=False)  # xotiradagi fayl nomi
+    upload_id = models.TextField(editable=False)
+    content_type = models.CharField(max_length=32)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.UPLOADING)
+    duration = models.PositiveIntegerField(default=0)  # soniya
+    size = models.PositiveBigIntegerField(default=0)  # bayt
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = LiveRecordingQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Dars yozuvi"
+        verbose_name_plural = "Dars yozuvlari"
+
+    @property
+    def duration_text(self):
+        minutes, seconds = divmod(self.duration, 60)
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours}:{minutes:02}:{seconds:02}" if hours else f"{minutes}:{seconds:02}"
+
+    def __str__(self):
+        return f"{self.lesson.group} · {timezone.localtime(self.created_at):%d.%m.%Y %H:%M}"
+
+
+class RecordingView(models.Model):
+    """Videoning bir marta ochilishi: oylik trafikni hisoblash uchun. Video o‘chirilsa ham hisob saqlanadi."""
+
+    recording = models.ForeignKey(LiveRecording, null=True, on_delete=models.SET_NULL, related_name="views")
+    user = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
+    size = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)

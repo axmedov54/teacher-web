@@ -1,5 +1,5 @@
 from django.urls import path
-from . import live_views, views
+from . import live_views, recording_views, views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -33,5 +33,12 @@ urlpatterns = [
     path("live/<uuid:lesson_id>/hand/", live_views.live_hand, name="live_hand"),
     path("live/<uuid:lesson_id>/speakers/<int:student_id>/", live_views.live_speaker, name="live_speaker"),
     path("live/<uuid:lesson_id>/end/", live_views.live_end, name="live_end"),
+    path("live/<uuid:lesson_id>/recordings/", recording_views.recording_start, name="recording_start"),
+    path("health/recordings/", recording_views.recording_health, name="recording_health"),
+    path("recordings/", recording_views.recording_list, name="recording_list"),
+    path("recordings/<uuid:recording_id>/", recording_views.recording_watch, name="recording_watch"),
+    path("recordings/<uuid:recording_id>/part/", recording_views.recording_part, name="recording_part"),
+    path("recordings/<uuid:recording_id>/finish/", recording_views.recording_finish, name="recording_finish"),
+    path("recordings/<uuid:recording_id>/delete/", recording_views.recording_delete, name="recording_delete"),
     path("teachers/", views.admin_teachers, name="admin_teachers"),
 ]

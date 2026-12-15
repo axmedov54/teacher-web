@@ -1,0 +1,15 @@
+{% extends 'school/base.html' %}
+{% block title %}Dars yozuvlari{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">JONLI EFIR</span><h1>Dars yozuvlari</h1></div>{% if total_size %}<span class="pill">Jami {{ total_size|filesizeformat }}</span>{% endif %}</div>
+<section class="panel">
+  <div class="live-list">{% for recording in recordings %}
+    <article class="group-card live-card">
+      <div class="avatar">▶</div>
+      <div class="grow"><h3>{{ recording.lesson.group.name }}</h3><p>{{ recording.created_at|date:'d.m.Y, H:i' }} · {{ recording.duration_text }}{% if request.user.role == 'TEACHER' %} · {{ recording.size|filesizeformat }}{% endif %}</p></div>
+      <a class="button primary" href="{% url 'recording_watch' recording.pk %}">Ko‘rish</a>
+      {% if request.user.role == 'TEACHER' %}<form method="post" action="{% url 'recording_delete' recording.pk %}" onsubmit="return confirm('Bu yozuv butunlay o‘chirilsinmi? Uni qaytarib bo‘lmaydi.')">{% csrf_token %}<button class="button quiet" type="submit">O‘chirish</button></form>{% endif %}
+    </article>
+  {% empty %}<p class="empty">{% if request.user.role == 'TEACHER' and not configured %}Yozuvlar xotirasi sozlanmagan, darslar yozib olinmaydi.{% elif request.user.role == 'TEACHER' %}Hali yozuv yo‘q. Jonli darsni tugatganingizda, yozuvi shu yerda paydo bo‘ladi.{% else %}Hali yozuv yo‘q. O‘qituvchi jonli darsni tugatgach, yozuvi shu yerda paydo bo‘ladi.{% endif %}</p>{% endfor %}</div>
+</section>
+{% endblock %}

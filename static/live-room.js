@@ -57,7 +57,7 @@
   }
 
   // ---------- Server bilan aloqa ----------
-  class LessonOver extends Error {}
+  class LessonOver extends Error { final = true; }
 
   async function request(url, body) {
     const response = await fetch(url, {
@@ -90,6 +90,7 @@
     if (finished) return;
     finished = true;
     clearTimeout(retryTimer);
+    recorder?.finish();
     room?.disconnect();
     render();
     $("chat-form").querySelectorAll("textarea, button").forEach((element) => { element.disabled = true; });
@@ -162,6 +163,7 @@
       render();
       if (finished || connecting) return;
       if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+        recorder?.finish(); // yozishni yangi oyna davom ettiradi
         overlay("Dars shu hisob bilan boshqa oyna yoki qurilmada ochildi.", "Shu yerda davom etish", connect);
         return;
       }
@@ -238,9 +240,32 @@
     if (isTeacher) {
       setButton($("camera"), Boolean(camera), "Kamerani o‘chirish", "Kamerani yoqish", connected);
       renderStudents(others);
+      updateRecorder(Boolean(main || liveTrack(me, Track.Source.Microphone)));
     } else {
+      $("recording").hidden = !recordingNow;
       setButton($("hand"), speaking || me?.identity in speakers, speaking ? "So‘zni tugatish" : "✋ Qo‘lni tushirish", "✋ Qo‘l ko‘tarish", connected);
     }
+  }
+
+  // ---------- Darsni yozib olish ----------
+  let recordingNow = false; // o‘quvchi: dars yozilayotgani (serverdan keladi)
+  const recorder = isTeacher && root.dataset.recordUrl && window.LiveRecorder?.supported ? new LiveRecorder({
+    request, startUrl: root.dataset.recordUrl,
+    scene: () => ({ videos: [$("main-video"), $("pip-video")], title: root.dataset.group }),
+    sounds: () => (room ? [room.localParticipant, ...room.remoteParticipants.values()].flatMap((person) => [...person.audioTrackPublications.values()])
+      .filter((publication) => publication.track && !publication.isMuted).map((publication) => publication.track.mediaStreamTrack) : []),
+    onChange: (state, error) => {
+      $("recording").hidden = state === "idle";
+      $("recording").classList.toggle("warning", Boolean(error));
+      $("recording").textContent = state === "failed" ? `Yozib olinmayapti: ${error}` : state === "saving" ? "Yozuv saqlanmoqda…" : error ? `⏺ Yozib olinmoqda · ${error}` : "⏺ Yozib olinmoqda";
+    },
+  }) : null;
+
+  // Yozish birinchi marta kamera, ekran yoki mikrofon yoqilganda o‘zi boshlanadi.
+  function updateRecorder(something) {
+    if (!recorder || finished) return;
+    if (something && recorder.state === "idle" && room?.state === ConnectionState.Connected) recorder.start();
+    recorder.updateSounds();
   }
 
   // ---------- O‘qituvchi: o‘quvchilar ro‘yxati va gapirish ruxsati ----------
@@ -373,7 +398,8 @@
   function applyWatchQuality() {
     for (const [element, publication] of [[$("main-video"), watched.main], [$("pip-video"), watched.pip]]) {
       if (element.hidden || !publication?.track) continue;
-      publication.setEnabled(!document.hidden); // boshqa tabda turganda video trafigi sarflanmaydi, ovoz davom etadi
+      // Boshqa tabda turganda video trafigi sarflanmaydi, ovoz davom etadi. Dars yozilayotgan bo‘lsa, tasvir kerak.
+      publication.setEnabled(!document.hidden || Boolean(recorder?.active));
       if (settings.watch !== "auto") publication.setVideoQuality(WATCH_QUALITY[settings.watch]);
       else if (element.clientWidth) {
         // Ekrandagi haqiqiy piksellar soni: kattaroq nusxa foydasiz, kichikrog‘i xira.
@@ -585,8 +611,24 @@
     else bind("hand", toggleHand);
     if (!navigator.mediaDevices) notice("Kamera va mikrofon ishlashi uchun sayt HTTPS orqali ochilishi kerak.");
     $("end-form")?.addEventListener("submit", (event) => {
-      if (!confirm("Jonli dars hamma uchun tugatilsinmi?")) event.preventDefault();
+      event.preventDefault();
+      if (confirm("Jonli dars hamma uchun tugatilsinmi?")) endLesson(event.target);
     });
+    addEventListener("beforeunload", (event) => { if (recorder?.active && !ending) event.preventDefault(); });
+  }
+
+  // Avval yozuvning qolgan qismi yuklanadi, keyin dars yopiladi.
+  let ending = false;
+  async function endLesson(form) {
+    if (ending) return;
+    ending = true;
+    if (recorder?.active) {
+      overlay("Dars yozuvi saqlanmoqda. Sahifani yopmang…");
+      const slow = setTimeout(() => overlay("Yozuv hali yuklanmoqda. Kutmasangiz, oxirgi qismi saqlanmasligi mumkin.", "Kutmasdan tugatish", () => { recorder.abandon(); form.submit(); }), 15_000);
+      await recorder.finish();
+      clearTimeout(slow);
+    }
+    form.submit();
   }
 
   // ---------- Guruh chati va dars holati ----------
@@ -612,11 +654,13 @@
   async function poll() {
     if (finished) return;
     try {
-      const { messages, speakers: latest } = await request(`${root.dataset.stateUrl}?after=${lastId}`);
+      const { messages, speakers: latest, recording } = await request(`${root.dataset.stateUrl}?after=${lastId}`);
       for (const message of messages) {
         addMessage(message);
         lastId = Math.max(lastId, message.id);
       }
+      recordingNow = recording;
+      if (!isTeacher) $("recording").hidden = !recording;
       if (JSON.stringify(latest) !== JSON.stringify(speakers)) {
         const refused = !isTeacher && !canSpeak() && Object.keys(speakers).length > Object.keys(latest).length;
         speakers = latest;

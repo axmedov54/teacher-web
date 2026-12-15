@@ -28,3 +28,6 @@
 .live-stats{margin:0 0 14px;min-height:17px;text-align:center;color:var(--muted);font-size:12px}
 .live-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:14px}.live-settings .hint{grid-column:1/-1;margin:0}
 .live-mic{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin-top:12px;font-size:13px;color:var(--muted)}.live-mic .warning{color:#b42318;font-weight:700}.live-mic meter{width:120px;height:12px}
+.live-recording{background:#fdecec;color:#b42318}.live-recording.warning{background:#fff3d6;color:#8a5a00}
+.recording-video{display:block;width:100%;max-height:76vh;border-radius:14px;background:#10151f}
+@media(min-width:1051px) and (max-width:1450px){.nav{gap:0}.nav a{padding:9px 6px;font-size:12px}}

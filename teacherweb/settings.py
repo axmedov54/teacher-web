@@ -43,6 +43,16 @@ LIVEKIT_API_URL = os.environ.get("LIVEKIT_API_URL", "") or LIVEKIT_URL
 LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "")
 LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "")
 
+# Dars yozuvlari uchun S3 turidagi xotira. RECORDING_S3_* berilmasa, Neon bazasi bilan birga keladigan xotira (AWS_*) ishlatiladi.
+_OWN_S3 = bool(os.environ.get("RECORDING_S3_ENDPOINT"))
+_S3_NAMES = {name: f"RECORDING_S3_{name.upper()}" for name in ("endpoint", "region", "key", "secret")} if _OWN_S3 else {
+    "endpoint": "AWS_ENDPOINT_URL_S3", "region": "AWS_REGION", "key": "AWS_ACCESS_KEY_ID", "secret": "AWS_SECRET_ACCESS_KEY"}
+RECORDING_S3 = {name: os.environ.get(variable, "") for name, variable in _S3_NAMES.items()} | {
+    "bucket": os.environ.get("RECORDING_S3_BUCKET", "teacher-web-recordings")}
+# Neon bepul tarifi: 5 GB joy va oyiga 5 GB trafik (baza bilan umumiy, oshsa butun sayt to‘xtaydi), shuning uchun zaxira bilan.
+RECORDING_STORAGE_LIMIT = int(float(os.environ.get("RECORDING_STORAGE_GB", "9" if _OWN_S3 else "4.5")) * 1000**3)
+RECORDING_TRAFFIC_LIMIT = int(float(os.environ.get("RECORDING_TRAFFIC_GB", "0" if _OWN_S3 else "4")) * 1000**3)  # 0 — cheklovsiz
+
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",

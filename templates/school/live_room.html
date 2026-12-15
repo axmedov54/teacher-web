@@ -1,12 +1,12 @@
 {% extends 'school/base.html' %}{% load static %}
 {% block title %}Jonli dars — {{ group.name }}{% endblock %}
 {% block content %}
-<div id="live-room" data-teacher="{{ is_teacher|yesno:'1,' }}" data-teacher-identity="user-{{ group.teacher_id|stringformat:'d' }}"
+<div id="live-room" data-teacher="{{ is_teacher|yesno:'1,' }}" data-teacher-identity="user-{{ group.teacher_id|stringformat:'d' }}" data-group="{{ group.name }}"{% if is_teacher and can_record %} data-record-url="{% url 'recording_start' lesson.pk %}"{% endif %}
   data-token-url="{% url 'live_token' lesson.pk %}" data-state-url="{% url 'live_state' lesson.pk %}" data-message-url="{% url 'live_message' lesson.pk %}"
   {% if is_teacher %}data-speaker-url="{% url 'live_speaker' lesson.pk 0 %}"{% else %}data-hand-url="{% url 'live_hand' lesson.pk %}"{% endif %}>
   {% csrf_token %}
   <div class="page-heading live-heading"><div><span class="eyebrow">JONLI DARS</span><h1>{{ group.name }}</h1></div>
-    <div class="live-meta"><span id="live-badge" class="live-badge offline"><span class="live-dot"></span><span id="live-badge-text">ULANMOQDA…</span></span>{% if is_teacher %}<span id="hands" class="pill live-hands" role="status" hidden></span><span class="pill"><span id="student-count">0</span> o‘quvchi efirda</span>{% endif %}</div></div>
+    <div class="live-meta"><span id="live-badge" class="live-badge offline"><span class="live-dot"></span><span id="live-badge-text">ULANMOQDA…</span></span><span id="recording" class="pill live-recording" role="status" hidden>⏺ Dars yozib olinmoqda</span>{% if is_teacher %}<span id="hands" class="pill live-hands" role="status" hidden></span><span class="pill"><span id="student-count">0</span> o‘quvchi efirda</span>{% endif %}</div></div>
   <noscript><div class="live-notice">Jonli dars ishlashi uchun brauzerda JavaScript yoqilgan bo‘lishi kerak.</div></noscript>
   <div id="notice" class="live-notice" role="alert" hidden></div>
   <div class="live-layout">
@@ -52,4 +52,4 @@
   </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{% static 'vendor/livekit-client-2.26.3.umd.js' %}" defer></script><script src="{% static 'live-room.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'vendor/livekit-client-2.26.3.umd.js' %}" defer></script>{% if is_teacher and can_record %}<script src="{% static 'live-recorder.js' %}" defer></script>{% endif %}<script src="{% static 'live-room.js' %}" defer></script>{% endblock %}

@@ -77,6 +77,15 @@ O‘quvchi «Qo‘l ko‘tarish»ni bosadi, o‘qituvchi «Efirdagi o‘quvchila
 
 Ba’zi provayderlar UDP oqimini to‘sadi va ovoz ~18 soniya kechikadi. Shuning uchun `live-room.js` LiveKit’ga avval TCP orqali ulanadi, 3 soniyada ulanmasa UDP’ni ham qo‘shadi.
 
+### Dars yozuvlari
+
+Dars o‘qituvchining brauzerida o‘zi yoziladi: birinchi marta kamera, ekran yoki mikrofon yoqilganda boshlanadi, «Darsni tugatish» bosilganda saqlanadi va «Yozuvlar» bo‘limida shu guruhga ko‘rinadi. Yozuvda ekran (yoki kamera), kichik kamera va hamma ovozlar bor; chat yo‘q. Hamma qatnashchiga «Dars yozib olinmoqda» belgisi ko‘rinadi.
+
+- Video bo‘lak-bo‘lak to‘g‘ridan-to‘g‘ri S3 turidagi xotiraga yuklanadi (`static/live-recorder.js`, `school/recordings.py`). Brauzer to‘satdan yopilsa, ko‘pi bilan oxirgi 1 daqiqa yo‘qoladi; sahifa yangilansa, yozuv ikkinchi qism bo‘lib davom etadi.
+- Vercel’da Neon bazasi bilan keladigan xotira (`AWS_*`) o‘zi ishlatiladi. Boshqa xotira (Cloudflare R2, Backblaze B2) uchun: `RECORDING_S3_ENDPOINT`, `RECORDING_S3_REGION`, `RECORDING_S3_KEY`, `RECORDING_S3_SECRET`, ixtiyoriy `RECORDING_S3_BUCKET`.
+- Chegaralar: `RECORDING_STORAGE_GB` (jami joy, Neon’da 4.5) va `RECORDING_TRAFFIC_GB` (oyiga ko‘rish, Neon’da 4; 0 — cheklovsiz). Neon bepul tarifida trafik baza bilan umumiy va oyiga 5 GB: oshib ketsa butun sayt to‘xtaydi, shuning uchun sayt ko‘rishni oldinroq to‘xtatadi.
+- Tekshirish: `python manage.py check_recordings`, saytda esa `/health/recordings/`.
+
 ### Video sifati
 
 Dars sahifasidagi «Video va ovoz sozlamalari»da o‘qituvchi kamera va ekran sifatini (720p–5K) va qurilmalarni, o‘quvchi esa qabul qilish sifatini tanlaydi. Tugmalar ostida haqiqiy o‘lcham, tezlik va sifatni nima cheklayotgani ko‘rinadi.

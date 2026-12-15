@@ -13,9 +13,9 @@
     <nav class="nav" aria-label="Asosiy menyu">
       <a href="{% url 'dashboard' %}">Bosh sahifa</a>
       {% if request.user.role == 'TEACHER' %}
-      <a href="{% url 'live_index' %}">Jonli dars</a><a href="{% url 'groups' %}">Guruhlar</a><a href="{% url 'students' %}">O‘quvchilar</a><a href="{% url 'materials' %}">Materiallar</a><a href="{% url 'homework' %}">Vazifalar</a><a href="{% url 'attendance' %}">Davomat</a><a href="{% url 'statistics' %}">Statistika</a><a href="{% url 'payments' %}">To‘lovlar</a>
+      <a href="{% url 'live_index' %}">Jonli dars</a><a href="{% url 'recording_list' %}">Yozuvlar</a><a href="{% url 'groups' %}">Guruhlar</a><a href="{% url 'students' %}">O‘quvchilar</a><a href="{% url 'materials' %}">Materiallar</a><a href="{% url 'homework' %}">Vazifalar</a><a href="{% url 'attendance' %}">Davomat</a><a href="{% url 'statistics' %}">Statistika</a><a href="{% url 'payments' %}">To‘lovlar</a>
       {% elif request.user.role == 'STUDENT' %}
-      <a href="{% url 'live_index' %}">Jonli dars</a><a href="{% url 'student_group' %}">Guruhim</a><a href="{% url 'student_homework' %}">Vazifalar</a><a href="{% url 'student_grades' %}">Baholar</a><a href="{% url 'student_materials' %}">Materiallar</a><a href="{% url 'student_payments' %}">To‘lovlar</a>
+      <a href="{% url 'live_index' %}">Jonli dars</a><a href="{% url 'recording_list' %}">Yozuvlar</a><a href="{% url 'student_group' %}">Guruhim</a><a href="{% url 'student_homework' %}">Vazifalar</a><a href="{% url 'student_grades' %}">Baholar</a><a href="{% url 'student_materials' %}">Materiallar</a><a href="{% url 'student_payments' %}">To‘lovlar</a>
       {% else %}<a href="{% url 'admin_teachers' %}">O‘qituvchilar</a>{% endif %}
       <a href="{% url 'chat' %}">Chat</a><a href="{% url 'notifications' %}">Bildirishnomalar</a><a href="{% url 'settings_page' %}">Profil</a>
     </nav>

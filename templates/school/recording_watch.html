@@ -1,0 +1,9 @@
+{% extends 'school/base.html' %}
+{% block title %}{{ recording.lesson.group.name }} — yozuv{% endblock %}
+{% block content %}
+<div class="page-heading"><div><span class="eyebrow">DARS YOZUVI</span><h1>{{ recording.lesson.group.name }}</h1></div><a class="button quiet" href="{% url 'recording_list' %}">Barcha yozuvlar</a></div>
+<section class="panel">
+  <video id="recording-video" class="recording-video" controls playsinline preload="metadata" src="{{ url }}"></video>
+  <p class="muted">{{ recording.created_at|date:'d.m.Y, H:i' }} · {{ recording.duration_text }}</p>
+</section>
+{% endblock %}
