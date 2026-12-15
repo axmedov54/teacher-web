@@ -30,6 +30,8 @@ urlpatterns = [
     path("live/<uuid:lesson_id>/token/", live_views.live_token, name="live_token"),
     path("live/<uuid:lesson_id>/state/", live_views.live_state, name="live_state"),
     path("live/<uuid:lesson_id>/messages/", live_views.live_message, name="live_message"),
+    path("live/<uuid:lesson_id>/hand/", live_views.live_hand, name="live_hand"),
+    path("live/<uuid:lesson_id>/speakers/<int:student_id>/", live_views.live_speaker, name="live_speaker"),
     path("live/<uuid:lesson_id>/end/", live_views.live_end, name="live_end"),
     path("teachers/", views.admin_teachers, name="admin_teachers"),
 ]

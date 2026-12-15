@@ -17,13 +17,18 @@ from django.db.models import Prefetch
 from django.utils import timezone
 from livekit import api
 
-from .models import LiveLesson, StudyGroup, User
+from .models import LiveLesson, LiveSpeaker, StudyGroup, User
 
 logger = logging.getLogger(__name__)
 
 # Token faqat ulanish paytida kerak; uzilganda brauzer backenddan yangisini so‘raydi.
 TOKEN_TTL = timedelta(minutes=2)
 API_TIMEOUT_SECONDS = 5
+
+
+# Ruxsat olgan o‘quvchi mikrofon va ekranini ulasha oladi, kamerasini emas.
+SPEAKER_SOURCES = ["microphone", "screen_share", "screen_share_audio"]
+TEACHER_SOURCES = ["camera", *SPEAKER_SOURCES]
 
 
 class LiveError(Exception):
@@ -94,26 +99,61 @@ def remove_participant(room_name, identity):
         logger.info("Ishtirokchi xonada topilmadi (%s): %s", room_name, error.__cause__ or error)
 
 
-def remove_outsiders(lesson):
-    """Xonadagilarni guruhning joriy tarkibi bilan solishtirib, ortiqchalarini chiqaradi."""
+def _set_publishing(lesson, student_id, allowed):
+    """Ulanib turgan o‘quvchining ruxsatini darhol o‘zgartiradi; olib qo‘yilsa, LiveKit uning mikrofoni va ekranini to‘xtatadi."""
+    _room_api("update_participant", api.UpdateParticipantRequest(
+        room=lesson.room_name, identity=participant_identity(student_id),
+        permission=api.ParticipantPermission(
+            can_subscribe=True, can_publish=allowed, can_publish_data=False,
+            can_publish_sources=[api.TrackSource.Value(name.upper()) for name in SPEAKER_SOURCES] if allowed else [],
+        )))
+
+
+def set_speaker(lesson, student, allowed):
+    """O‘quvchiga gapirish va ekran ulashish ruxsatini beradi yoki qo‘lini tushirib, ruxsatni olib qo‘yadi."""
+    if allowed:
+        LiveSpeaker.objects.update_or_create(lesson=lesson, student=student, defaults={"allowed": True})
+    else:
+        LiveSpeaker.objects.filter(lesson=lesson, student=student).delete()
     try:
-        present = {person.identity for person in _room_api("list_participants", api.ListParticipantsRequest(room=lesson.room_name)).participants}
+        _set_publishing(lesson, student.pk, allowed)
+    except LiveError as error:
+        # O‘quvchi hozir xonada bo‘lmasa, ruxsat keyingi ulanishdagi tokenda hisobga olinadi.
+        if getattr(error.__cause__, "code", None) != "not_found":
+            raise
+
+
+def remove_outsiders(lesson):
+    """Xonadagilarni baza bilan solishtiradi: begonalarni chiqaradi, eski token bilan qolgan ortiqcha ruxsatlarni oladi."""
+    try:
+        people = _room_api("list_participants", api.ListParticipantsRequest(room=lesson.room_name)).participants
     except LiveError as error:
         logger.warning("Ishtirokchilar ro‘yxati olinmadi (%s): %s", lesson.room_name, error.__cause__ or error)
         return
-    allowed = {participant_identity(pk) for pk in lesson.group.students.filter(is_active=True).values_list("pk", flat=True)}
-    allowed.add(participant_identity(lesson.group.teacher_id))
-    for identity in present - allowed:
-        remove_participant(lesson.room_name, identity)
+    students = {participant_identity(pk): pk for pk in lesson.group.students.filter(is_active=True).values_list("pk", flat=True)}
+    speakers = set(lesson.speakers.filter(allowed=True).values_list("student_id", flat=True))
+    for person in people:
+        if person.identity == participant_identity(lesson.group.teacher_id):
+            continue
+        if person.identity not in students:
+            remove_participant(lesson.room_name, person.identity)
+        elif person.permission.can_publish and students[person.identity] not in speakers:
+            try:
+                _set_publishing(lesson, students[person.identity], False)
+            except LiveError:
+                pass  # sababi logda; keyingi tekshiruvda qayta uriniladi
 
 
 def create_token(lesson, user):
     """Faqat shu dars xonasiga yaroqli token. Ruxsat chaqiruvchi tomonda allaqachon tekshirilgan bo‘lishi shart."""
-    is_teacher = user.role == User.Role.TEACHER
+    if user.role == User.Role.TEACHER:
+        sources = TEACHER_SOURCES
+    else:
+        sources = SPEAKER_SOURCES if lesson.speakers.filter(student=user, allowed=True).exists() else None
     grants = api.VideoGrants(
         room_join=True, room=lesson.room_name, can_subscribe=True,
-        can_publish=is_teacher, can_publish_data=False, can_update_own_metadata=False,
-        can_publish_sources=["camera", "microphone", "screen_share", "screen_share_audio"] if is_teacher else None,
+        can_publish=bool(sources), can_publish_data=False, can_update_own_metadata=False,
+        can_publish_sources=sources,
     )
     return (
         api.AccessToken(settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET)

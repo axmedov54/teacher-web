@@ -120,10 +120,50 @@ class LiveLessonTests(TestCase):
         outsider = live.participant_identity(self.other_student.pk)
         self.livekit.reset_mock()
         self.livekit.side_effect = lambda method, request: SimpleNamespace(
-            participants=[SimpleNamespace(identity=identity) for identity in [*allowed, outsider]])
+            participants=[SimpleNamespace(identity=identity, permission=SimpleNamespace(can_publish=identity != outsider)) for identity in [*allowed, outsider]])
         self.call(self.teacher, "live_state", lesson)
         removed = [call.args[1].identity for call in self.livekit.call_args_list if call.args[0] == "remove_participant"]
         self.assertEqual(removed, [outsider])
+        # O‘quvchida eski token tufayli ruxsat qolgan bo‘lsa ham olib qo‘yiladi; o‘qituvchinikiga tegilmaydi.
+        changed = [call.args[1] for call in self.livekit.call_args_list if call.args[0] == "update_participant"]
+        self.assertEqual([(item.identity, item.permission.can_publish) for item in changed], [(live.participant_identity(self.student.pk), False)])
+
+    def speaker(self, user, lesson, student, allowed):
+        self.client.force_login(user)
+        return self.client.post(reverse("live_speaker", args=[lesson.pk, student.pk]), {"allowed": allowed})
+
+    def test_student_speaks_only_after_the_teacher_allows(self):
+        lesson = self.start()
+        identity = live.participant_identity(self.student.pk)
+        self.assertEqual(self.call(self.student, "live_hand", lesson, {"raised": "1"}).status_code, 200)
+        self.assertEqual(self.call(self.teacher, "live_state", lesson).json()["speakers"], {identity: False})
+        self.assertFalse(self.claims(self.student, lesson)["video"]["canPublish"])
+
+        self.assertEqual(self.speaker(self.teacher, lesson, self.student, "1").status_code, 200)
+        method, request = self.livekit.call_args.args
+        self.assertEqual((method, request.identity, request.permission.can_publish), ("update_participant", identity, True))
+        video = self.claims(self.student, lesson)["video"]
+        self.assertTrue(video["canPublish"])
+        self.assertNotIn("camera", video["canPublishSources"])
+        # Qayta qo‘l ko‘tarish berilgan ruxsatni bekor qilmaydi.
+        self.call(self.student, "live_hand", lesson, {"raised": "1"})
+        self.assertEqual(self.call(self.student, "live_state", lesson).json()["speakers"], {identity: True})
+
+        self.assertEqual(self.speaker(self.teacher, lesson, self.student, "0").status_code, 200)
+        self.assertFalse(self.livekit.call_args.args[1].permission.can_publish)
+        self.assertFalse(self.claims(self.student, lesson)["video"]["canPublish"])
+
+    def test_speaking_permission_cannot_be_taken_or_given_by_others(self):
+        lesson = self.start()
+        self.assertEqual(self.speaker(self.student, lesson, self.student, "1").status_code, 403)
+        self.assertEqual(self.speaker(self.other_teacher, lesson, self.student, "1").status_code, 404)
+        self.assertEqual(self.speaker(self.teacher, lesson, self.other_student, "1").status_code, 404)
+        self.assertEqual(self.call(self.other_student, "live_hand", lesson, {"raised": "1"}).status_code, 404)
+        self.assertFalse(lesson.speakers.exists())
+        classmate = User.objects.create_user("classmate", role=User.Role.STUDENT)
+        Membership.objects.create(group=self.group, student=classmate)
+        self.call(self.student, "live_hand", lesson, {"raised": "1"})
+        self.assertEqual(self.call(classmate, "live_state", lesson).json()["speakers"], {})
 
     def test_starting_twice_returns_the_same_lesson(self):
         self.assertEqual(self.start(), self.start())

@@ -11,7 +11,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import live
 from .forms import MessageForm
-from .models import Conversation, LiveLesson, StudyGroup, User
+from .models import Conversation, LiveLesson, LiveSpeaker, StudyGroup, User
 from .views import role_required
 
 CHAT_PAGE_SIZE = 100
@@ -109,7 +109,13 @@ def live_state(request, lesson_id):
     chat = group_conversation(lesson.group).messages.select_related("sender").order_by("-pk")
     if after > 0:
         chat = chat.filter(pk__gt=after)
-    return JsonResponse({"live": True, "messages": [message_data(item, request.user) for item in reversed(chat[:CHAT_PAGE_SIZE])]})
+    # O‘qituvchi hamma so‘rovlarni, o‘quvchi faqat o‘zinikini ko‘radi. Qiymat: true — ruxsat berilgan, false — qo‘l ko‘targan.
+    speakers = lesson.speakers.all() if request.user.role == User.Role.TEACHER else lesson.speakers.filter(student=request.user)
+    return JsonResponse({
+        "live": True,
+        "messages": [message_data(item, request.user) for item in reversed(chat[:CHAT_PAGE_SIZE])],
+        "speakers": {live.participant_identity(item.student_id): item.allowed for item in speakers},
+    })
 
 
 @require_POST
@@ -123,6 +129,38 @@ def live_message(request, lesson_id):
         return JsonResponse({"error": form.errors["text"][0]}, status=400)
     message = group_conversation(lesson.group).post(request.user, form.cleaned_data["text"])
     return JsonResponse(message_data(message, request.user), status=201)
+
+
+@require_POST
+@role_required(User.Role.STUDENT)
+def live_hand(request, lesson_id):
+    """O‘quvchi qo‘l ko‘taradi (`raised=1`) yoki tushiradi; tushirsa, berilgan ruxsat ham bekor bo‘ladi."""
+    lesson = get_lesson(request.user, lesson_id)
+    if not lesson.is_active:
+        return lesson_ended_response()
+    if request.POST.get("raised") == "1":
+        LiveSpeaker.objects.get_or_create(lesson=lesson, student=request.user)
+        return JsonResponse({})
+    return change_speaker(lesson, request.user, False)
+
+
+@require_POST
+@role_required(User.Role.TEACHER)
+def live_speaker(request, lesson_id, student_id):
+    """O‘qituvchi o‘z guruhidagi o‘quvchiga gapirish ruxsatini beradi (`allowed=1`) yoki olib qo‘yadi."""
+    lesson = get_lesson(request.user, lesson_id)
+    if not lesson.is_active:
+        return lesson_ended_response()
+    student = get_object_or_404(lesson.group.students.filter(is_active=True), pk=student_id)
+    return change_speaker(lesson, student, request.POST.get("allowed") == "1")
+
+
+def change_speaker(lesson, student, allowed):
+    try:
+        live.set_speaker(lesson, student, allowed)
+    except live.LiveError as error:
+        return JsonResponse({"error": str(error)}, status=503)
+    return JsonResponse({})
 
 
 @require_POST

@@ -14,6 +14,37 @@
   let retryCount = 0;
   const wanted = { mic: false, camera: false }; // qayta ulanganda tiklanadi
 
+  // ---------- Tarmoq yo‘li ----------
+  // Ayrim provayderlar UDP’ni ulanishga qo‘yib, ovoz yoki video ketishi bilan to‘sadi: LiveKit buni payqab TCP’ga
+  // o‘tguncha ~18 soniya hech kim eshitmaydi. Shuning uchun TCP’ga 3 soniya ustunlik beriladi; shu vaqtda ulanmasa,
+  // chetga olib qo‘yilgan UDP manzillari ham qo‘shiladi.
+  {
+    const peer = RTCPeerConnection.prototype;
+    const { addIceCandidate, setRemoteDescription } = peer;
+    const addLater = (pc, candidates) => setTimeout(() => {
+      if (pc.signalingState === "closed" || ["connected", "completed"].includes(pc.iceConnectionState)) return;
+      for (const candidate of candidates) addIceCandidate.call(pc, candidate).catch(() => {});
+    }, 3000);
+    peer.addIceCandidate = function (candidate, ...rest) {
+      if (!/ udp /i.test(candidate?.candidate || "")) return addIceCandidate.call(this, candidate, ...rest);
+      addLater(this, [candidate]);
+      return Promise.resolve();
+    };
+    peer.setRemoteDescription = function (description, ...rest) {
+      if (!description?.sdp) return setRemoteDescription.call(this, description, ...rest);
+      const held = [];
+      let section = -1;
+      const sdp = description.sdp.split("\r\n").filter((line) => {
+        if (line.startsWith("m=")) section += 1;
+        if (!/^a=candidate:\S+ \d+ udp /i.test(line)) return true;
+        held.push({ candidate: line.slice(2), sdpMLineIndex: Math.max(section, 0) });
+        return false;
+      }).join("\r\n");
+      if (held.length) addLater(this, held);
+      return setRemoteDescription.call(this, { type: description.type, sdp }, ...rest);
+    };
+  }
+
   // ---------- Sozlamalar (shu brauzerda eslab qolinadi) ----------
   // Tanlangan o‘lcham — yuqori chegara: kamera yoki ekran undan kichik bo‘lsa, o‘zining eng katta o‘lchami olinadi.
   const SIZES = { 720: [1280, 720], 1080: [1920, 1080], 1440: [2560, 1440], 2160: [3840, 2160], 2880: [5120, 2880] };
@@ -80,7 +111,7 @@
       retryCount = 0;
       overlay("");
       updateAudioButton();
-      if (isTeacher) await restoreDevices();
+      if (canSpeak()) await restoreDevices();
     } catch (error) {
       if (error instanceof LessonOver) finish(error.message);
       else retryLater();
@@ -106,11 +137,21 @@
     for (const event of [RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.LocalTrackPublished, RoomEvent.LocalTrackUnpublished, RoomEvent.TrackUnpublished,
       RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.ConnectionStateChanged]) next.on(event, current(render));
     next.on(RoomEvent.TrackSubscribed, current((track) => {
-      if (track.kind === Track.Kind.Audio) $("audio").append(track.attach());
+      if (track.kind === Track.Kind.Audio) {
+        const element = track.attach();
+        sounds.set(track, element);
+        $("audio").append(element);
+      }
       render();
     }));
+    next.on(RoomEvent.ParticipantPermissionsChanged, current((previous, person) => {
+      if (person === next.localParticipant && previous && previous.canPublish !== person.permissions?.canPublish) permissionsChanged();
+    }));
     next.on(RoomEvent.TrackUnsubscribed, (track) => {
-      if (track.kind === Track.Kind.Audio) track.detach().forEach((element) => element.remove());
+      // Ishtirokchi chiqib ketganda LiveKit trekni o‘zi uzib qo‘yadi, shuning uchun elementni o‘zimiz eslab qolamiz.
+      track.detach();
+      sounds.get(track)?.remove();
+      sounds.delete(track);
       current(render)();
     });
     next.on(RoomEvent.AudioPlaybackStatusChanged, current(updateAudioButton));
@@ -124,7 +165,7 @@
         overlay("Dars shu hisob bilan boshqa oyna yoki qurilmada ochildi.", "Shu yerda davom etish", connect);
         return;
       }
-      if (isTeacher && sharingScreen) notice("Aloqa uzilgani uchun ekran ulashish to‘xtadi. Ulangach, uni qayta yoqing.");
+      if (sharingScreen) notice("Aloqa uzilgani uchun ekran ulashish to‘xtadi. Ulangach, uni qayta yoqing.");
       retryCount = Math.max(retryCount, 1);
       connect();
     }));
@@ -137,6 +178,7 @@
 
   // ---------- Video ----------
   const shown = new Map(); // <video> elementi → unga ulangan track
+  const sounds = new Map(); // ovozli trek → <audio> elementi
   let sharingScreen = false;
 
   function show(element, track) {
@@ -150,18 +192,28 @@
     element.hidden = !track;
   }
 
+  // O‘qituvchi doim, o‘quvchi esa faqat o‘qituvchi ruxsat bergach mikrofon va ekranini yoqa oladi.
+  // Qarorni server chiqaradi: ruxsatsiz trekni LiveKit qabul qilmaydi.
+  const canSpeak = () => isTeacher || Boolean(room?.localParticipant.permissions?.canPublish);
+  let speakers = {}; // ishtirokchi → true: ruxsat berilgan, false: qo‘l ko‘targan (serverdan keladi)
+
+  function liveTrack(person, source) {
+    const publication = finished ? null : person?.getTrackPublication(source);
+    return publication?.track && !publication.isMuted ? publication.track : null;
+  }
+
   function render() {
     const connected = !finished && room?.state === ConnectionState.Connected;
     $("live-badge").classList.toggle("offline", !connected);
     $("live-badge-text").textContent = finished ? "TUGADI" : connected ? "JONLI" : "ULANMOQDA…";
-    const students = room ? [...room.remoteParticipants.values()] : [];
-    const teacher = isTeacher ? room?.localParticipant : room?.remoteParticipants.get(root.dataset.teacherIdentity);
-    const live = (source) => {
-      const publication = finished ? null : teacher?.getTrackPublication(source);
-      return publication?.track && !publication.isMuted ? publication.track : null;
-    };
-    const screen = live(Track.Source.ScreenShare);
-    const camera = live(Track.Source.Camera);
+    const me = room?.localParticipant;
+    const others = room ? [...room.remoteParticipants.values()] : [];
+    const teacher = isTeacher ? me : room?.remoteParticipants.get(root.dataset.teacherIdentity);
+    // Ruxsat olgan o‘quvchining ekrani o‘qituvchinikidan ustun: u ataylab ko‘rsatish uchun ulangan.
+    const students = [...others, me].filter((person) => person && person !== teacher);
+    const presenter = [...students, teacher].find((person) => liveTrack(person, Track.Source.ScreenShare));
+    const screen = liveTrack(presenter, Track.Source.ScreenShare);
+    const camera = liveTrack(teacher, Track.Source.Camera);
     const main = screen || camera;
     // Avval bo‘shatamiz, keyin ulaymiz: bitta trek ikki elementda qolib ketmasin.
     show($("pip-video"), screen ? camera : null);
@@ -169,23 +221,104 @@
     $("main-video").classList.toggle("mirror", isTeacher && main === camera);
     $("pip-video").classList.toggle("mirror", isTeacher);
     $("placeholder").hidden = Boolean(main);
-    showMicState(connected && teacher ? live(Track.Source.Microphone) : undefined);
-    if (!isTeacher) {
-      watched = { main: teacher?.getTrackPublication(screen ? Track.Source.ScreenShare : Track.Source.Camera), pip: teacher?.getTrackPublication(Track.Source.Camera) };
-      applyWatchQuality();
-      return;
-    }
+    $("presenter").hidden = !presenter || presenter === me || presenter === teacher;
+    $("presenter").textContent = presenter ? `🖥 ${presenter.name || "O‘quvchi"} ekranini ulashyapti` : "";
 
-    if (connected) sharingScreen = Boolean(screen);
-    setButton($("mic"), Boolean(live(Track.Source.Microphone)), "Mikrofonni o‘chirish", "Mikrofonni yoqish", connected);
-    setButton($("camera"), Boolean(camera), "Kamerani o‘chirish", "Kamerani yoqish", connected);
-    setButton($("screen"), Boolean(screen), "Ulashishni to‘xtatish", "Ekranni ulashish", connected);
+    const remote = (person, source) => (person && person !== me ? person.getTrackPublication(source) : undefined);
+    watched = { main: screen ? remote(presenter, Track.Source.ScreenShare) : remote(teacher, Track.Source.Camera), pip: remote(teacher, Track.Source.Camera) };
+    applyWatchQuality();
+
+    const speaking = canSpeak();
+    if (connected) sharingScreen = presenter !== undefined && Boolean(liveTrack(me, Track.Source.ScreenShare));
+    showMicState(connected && (speaking || teacher) ? liveTrack(speaking ? me : teacher, Track.Source.Microphone) : undefined);
+    setButton($("mic"), Boolean(liveTrack(me, Track.Source.Microphone)), "Mikrofonni o‘chirish", "Mikrofonni yoqish", connected);
+    setButton($("screen"), Boolean(liveTrack(me, Track.Source.ScreenShare)), "Ulashishni to‘xtatish", "Ekranni ulashish", connected);
+    $("mic").hidden = !speaking;
+    $("screen").hidden = !speaking || !navigator.mediaDevices?.getDisplayMedia; // mobil brauzerlarda ekran ulashish API’si yo‘q
+    if (isTeacher) {
+      setButton($("camera"), Boolean(camera), "Kamerani o‘chirish", "Kamerani yoqish", connected);
+      renderStudents(others);
+    } else {
+      setButton($("hand"), speaking || me?.identity in speakers, speaking ? "So‘zni tugatish" : "✋ Qo‘lni tushirish", "✋ Qo‘l ko‘tarish", connected);
+    }
+  }
+
+  // ---------- O‘qituvchi: o‘quvchilar ro‘yxati va gapirish ruxsati ----------
+  function renderStudents(students) {
+    const waiting = students.filter((person) => speakers[person.identity] === false);
     $("student-count").textContent = students.length;
-    $("student-list").replaceChildren(...students.map((person) => {
+    $("hands").hidden = !waiting.length;
+    $("hands").textContent = `✋ ${waiting.length} ta so‘rov`;
+    $("student-list").replaceChildren(...[...waiting, ...students.filter((person) => !waiting.includes(person))].map((person) => {
+      const state = speakers[person.identity];
       const item = document.createElement("li");
-      item.textContent = person.name || person.identity;
+      const name = document.createElement("span");
+      name.textContent = [state === false && "✋", liveTrack(person, Track.Source.Microphone) && "🎙", liveTrack(person, Track.Source.ScreenShare) && "🖥", person.name || person.identity].filter(Boolean).join(" ");
+      item.append(name);
+      const action = (text, allowed, style) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `button small ${style}`;
+        button.textContent = text;
+        button.addEventListener("click", () => { button.disabled = true; changeSpeaker(person.identity, allowed); });
+        item.append(button);
+      };
+      if (state !== true) action("Ruxsat berish", true, state === false ? "primary" : "quiet");
+      if (state !== undefined) action(state ? "To‘xtatish" : "Rad etish", false, "quiet");
       return item;
     }));
+  }
+
+  async function changeSpeaker(identity, allowed) {
+    const body = new FormData();
+    body.set("allowed", allowed ? "1" : "0");
+    try {
+      await request(root.dataset.speakerUrl.replace("/0/", `/${identity.replace("user-", "")}/`), body);
+      setSpeaker(identity, allowed || undefined);
+      notice("");
+    } catch (error) {
+      notice(error instanceof LessonOver ? "O‘quvchi guruhda topilmadi." : `Ruxsat o‘zgarmadi: ${error.message}`);
+      render();
+    }
+  }
+
+  function setSpeaker(identity, state) {
+    const { [identity]: _, ...rest } = speakers;
+    speakers = state === undefined ? rest : { ...rest, [identity]: state };
+    render();
+  }
+
+  // ---------- O‘quvchi: qo‘l ko‘tarish ----------
+  async function toggleHand() {
+    const me = room.localParticipant;
+    const raised = !canSpeak() && !(me.identity in speakers);
+    const body = new FormData();
+    body.set("raised", raised ? "1" : "0");
+    try {
+      await request(root.dataset.handUrl, body);
+      setSpeaker(me.identity, raised ? false : undefined);
+      notice(raised ? "Qo‘l ko‘tardingiz. O‘qituvchi ruxsat berishini kuting." : "");
+    } catch (error) {
+      if (error instanceof LessonOver) finish(error.message);
+      else notice(`So‘rov yuborilmadi: ${error.message}`);
+    }
+  }
+
+  async function permissionsChanged() {
+    if (isTeacher) return;
+    const me = room.localParticipant;
+    if (canSpeak()) {
+      notice("O‘qituvchi ruxsat berdi. Endi mikrofonni yoqib gapirishingiz va ekraningizni ulashishingiz mumkin.");
+    } else {
+      // Server treklarni o‘zi to‘xtatadi; qurilmani ham bo‘shatamiz, mikrofon yoniq qolmasin.
+      wanted.mic = false;
+      setSpeaker(me.identity, undefined);
+      for (const publication of [...me.trackPublications.values()]) {
+        if (publication.track) await me.unpublishTrack(publication.track, true).catch(() => {});
+      }
+      notice("So‘zingiz tugadi. Yana gapirish uchun qo‘l ko‘taring.");
+    }
+    render();
   }
 
   // ---------- Mikrofon holati: o‘chiqligi yoki ovoz kirmayotgani darhol bilinsin ----------
@@ -194,7 +327,10 @@
   // `track`: trek — yoqilgan, null — o‘chiq, undefined — hali noma’lum.
   function showMicState(track) {
     $("mic-state").hidden = track === undefined;
-    if (!isTeacher) {
+    if (!canSpeak()) {
+      meter?.cleanup();
+      meter = null;
+      $("mic-level").hidden = true;
       setMicText(track ? "🎙 O‘qituvchining mikrofoni yoqilgan" : "🔇 O‘qituvchining mikrofoni o‘chiq", !track);
       return;
     }
@@ -205,7 +341,7 @@
     }
     $("mic-level").hidden = !meter;
     if (meter) showMicLevel();
-    else setMicText("🔇 Mikrofon o‘chiq — o‘quvchilar sizni eshitmayapti", true);
+    else setMicText(isTeacher ? "🔇 Mikrofon o‘chiq — o‘quvchilar sizni eshitmayapti" : "🔇 Mikrofoningiz o‘chiq", true);
   }
 
   function setMicText(text, warning) {
@@ -222,7 +358,7 @@
     $("mic-level").value = Math.min(1, volume * 2);
     setMicText(silent ? "⚠️ Mikrofondan ovoz kelmayapti. Gapirib ko‘ring yoki pastdagi sozlamadan boshqa mikrofon tanlang." : "🎙 Mikrofon yoqilgan", silent);
   }
-  if (isTeacher) setInterval(showMicLevel, 150);
+  setInterval(showMicLevel, 150);
 
   function setButton(button, on, onText, offText, enabled) {
     button.setAttribute("aria-pressed", String(on));
@@ -230,7 +366,7 @@
     button.disabled = !enabled || button.dataset.busy === "1";
   }
 
-  // ---------- O‘quvchi: qaysi sifatdagi nusxani olish ----------
+  // ---------- Qaysi sifatdagi nusxani olish ----------
   let watched = {};
   const WATCH_QUALITY = { high: VideoQuality.HIGH, medium: VideoQuality.MEDIUM, low: VideoQuality.LOW };
 
@@ -245,9 +381,9 @@
       }
     }
   }
+  new ResizeObserver(applyWatchQuality).observe($("stage"));
+  document.addEventListener("visibilitychange", applyWatchQuality);
   if (!isTeacher) {
-    new ResizeObserver(applyWatchQuality).observe($("stage"));
-    document.addEventListener("visibilitychange", applyWatchQuality);
     // iPhone’da to‘liq ekran tizim pleyerida ochiladi va sahifadagi o‘lcham o‘zgarmaydi.
     $("main-video").addEventListener("webkitbeginfullscreen", () => { if (settings.watch === "auto") watched.main?.setVideoQuality(VideoQuality.HIGH); });
     $("main-video").addEventListener("webkitendfullscreen", applyWatchQuality);
@@ -262,15 +398,16 @@
     const track = shown.get($("main-video"));
     let text = "";
     if (!finished && track) {
-      const reports = isTeacher ? await track.getSenderStats().catch(() => []) : [await track.getReceiverStats().catch(() => null)].filter(Boolean);
-      const best = reports.filter((item) => item.frameWidth && (!isTeacher || item.framesPerSecond)).sort((a, b) => b.frameWidth - a.frameWidth)[0];
+      const sending = "getSenderStats" in track; // o‘zimizniki yoki boshqaniki
+      const reports = sending ? await track.getSenderStats().catch(() => []) : [await track.getReceiverStats().catch(() => null)].filter(Boolean);
+      const best = reports.filter((item) => item.frameWidth && (!sending || item.framesPerSecond)).sort((a, b) => b.frameWidth - a.frameWidth)[0];
       const bytes = reports.reduce((sum, item) => sum + (item.bytesSent ?? item.bytesReceived ?? 0), 0);
       const now = performance.now();
       const bits = lastStats?.track === track && bytes >= lastStats.bytes ? ((bytes - lastStats.bytes) * 8) / ((now - lastStats.now) / 1000) : 0;
       lastStats = { track, bytes, now };
       if (best) {
         const rate = bits ? ` · ${(bits / 1e6).toFixed(1)} Mbit/s` : "";
-        text = `${isTeacher ? "Yuborilayotgan" : "Ko‘rilayotgan"} video: ${best.frameWidth}×${best.frameHeight}${rate}`;
+        text = `${sending ? "Yuborilayotgan" : "Ko‘rilayotgan"} video: ${best.frameWidth}×${best.frameHeight}${rate}`;
         const limits = reports.map((item) => item.qualityLimitationReason);
         if (limits.includes("bandwidth")) text += " · internet tezligi sifatni cheklayapti";
         else if (limits.includes("cpu")) text += " · kompyuter ulgurmayapti, sozlamadan pastroq sifat tanlang";
@@ -286,13 +423,13 @@
     else $("main-video").webkitEnterFullscreen?.(); // iPhone
   });
 
-  // ---------- O‘quvchi: ovoz (brauzer avtomatik ijroni bloklashi mumkin) ----------
+  // ---------- Ovoz (brauzer avtomatik ijroni bloklashi mumkin) ----------
   function updateAudioButton() {
-    if (!isTeacher) $("unmute").hidden = !room || room.canPlaybackAudio;
+    $("unmute").hidden = !room || room.canPlaybackAudio;
   }
-  $("unmute")?.addEventListener("click", () => room.startAudio().then(updateAudioButton, () => {}));
+  $("unmute").addEventListener("click", () => room.startAudio().then(updateAudioButton, () => {}));
 
-  // ---------- O‘qituvchi: kamera, mikrofon, ekran ----------
+  // ---------- Kamera, mikrofon, ekran ----------
   function deviceError(error, name) {
     if (!navigator.mediaDevices) return `${name} ishlashi uchun sayt HTTPS orqali ochilishi kerak.`;
     if (error.name === "NotAllowedError" && /system/i.test(error.message)) return `${name}ni kompyuter bloklagan. Tizim sozlamalari → Privacy & Security bo‘limida brauzerga ruxsat bering va brauzerni qayta oching.`;
@@ -399,6 +536,7 @@
 
   async function fillDevices() {
     for (const [id, kind, name] of [["camera-device", "videoinput", "Kamera"], ["mic-device", "audioinput", "Mikrofon"]]) {
+      if (!$(id)) continue; // o‘quvchida kamera yo‘q
       const devices = await Room.getLocalDevices(kind, false).catch(() => []);
       const options = devices.filter((device) => device.deviceId && device.deviceId !== "default").map((device, index) => new Option(device.label || `${name} ${index + 1}`, device.deviceId));
       $(id).replaceChildren(new Option("Standart", ""), ...options);
@@ -407,7 +545,7 @@
     }
   }
 
-  if (isTeacher) {
+  {
     // Sozlama o‘zgarsa, yoqilgan qurilma darhol yangi sozlama bilan qayta ishga tushadi.
     const bindSetting = (id, name, apply) => {
       if (name in settings) $(id).value = settings[name];
@@ -422,8 +560,10 @@
       });
     };
     const restartCamera = async () => { if (wanted.camera) await setDevice("camera", true); };
-    bindSetting("camera-size", "cameraSize", restartCamera);
-    bindSetting("camera-device", "cameraId", restartCamera);
+    if (isTeacher) {
+      bindSetting("camera-size", "cameraSize", restartCamera);
+      bindSetting("camera-device", "cameraId", restartCamera);
+    }
     bindSetting("screen-size", "screenSize", resizeScreen);
     bindSetting("mic-device", "micId", () => room.switchActiveDevice("audioinput", settings.micId || "default"));
     $("settings").addEventListener("toggle", fillDevices);
@@ -440,12 +580,11 @@
       render();
     });
     bind("mic", (on) => setDevice("mic", on));
-    bind("camera", (on) => setDevice("camera", on));
     bind("screen", toggleScreen);
-    // Mobil brauzerlarda ekran ulashish API’si yo‘q.
-    if (!navigator.mediaDevices?.getDisplayMedia) $("screen").hidden = true;
+    if (isTeacher) bind("camera", (on) => setDevice("camera", on));
+    else bind("hand", toggleHand);
     if (!navigator.mediaDevices) notice("Kamera va mikrofon ishlashi uchun sayt HTTPS orqali ochilishi kerak.");
-    $("end-form").addEventListener("submit", (event) => {
+    $("end-form")?.addEventListener("submit", (event) => {
       if (!confirm("Jonli dars hamma uchun tugatilsinmi?")) event.preventDefault();
     });
   }
@@ -473,10 +612,16 @@
   async function poll() {
     if (finished) return;
     try {
-      const { messages } = await request(`${root.dataset.stateUrl}?after=${lastId}`);
+      const { messages, speakers: latest } = await request(`${root.dataset.stateUrl}?after=${lastId}`);
       for (const message of messages) {
         addMessage(message);
         lastId = Math.max(lastId, message.id);
+      }
+      if (JSON.stringify(latest) !== JSON.stringify(speakers)) {
+        const refused = !isTeacher && !canSpeak() && Object.keys(speakers).length > Object.keys(latest).length;
+        speakers = latest;
+        if (refused) notice("O‘qituvchi hozircha ruxsat bermadi. Savolingizni chatga yozishingiz mumkin.");
+        render();
       }
     } catch (error) {
       if (error instanceof LessonOver) { finish(error.message); return; }

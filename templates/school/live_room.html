@@ -2,10 +2,11 @@
 {% block title %}Jonli dars — {{ group.name }}{% endblock %}
 {% block content %}
 <div id="live-room" data-teacher="{{ is_teacher|yesno:'1,' }}" data-teacher-identity="user-{{ group.teacher_id|stringformat:'d' }}"
-  data-token-url="{% url 'live_token' lesson.pk %}" data-state-url="{% url 'live_state' lesson.pk %}" data-message-url="{% url 'live_message' lesson.pk %}">
+  data-token-url="{% url 'live_token' lesson.pk %}" data-state-url="{% url 'live_state' lesson.pk %}" data-message-url="{% url 'live_message' lesson.pk %}"
+  {% if is_teacher %}data-speaker-url="{% url 'live_speaker' lesson.pk 0 %}"{% else %}data-hand-url="{% url 'live_hand' lesson.pk %}"{% endif %}>
   {% csrf_token %}
   <div class="page-heading live-heading"><div><span class="eyebrow">JONLI DARS</span><h1>{{ group.name }}</h1></div>
-    <div class="live-meta"><span id="live-badge" class="live-badge offline"><span class="live-dot"></span><span id="live-badge-text">ULANMOQDA…</span></span>{% if is_teacher %}<span class="pill"><span id="student-count">0</span> o‘quvchi efirda</span>{% endif %}</div></div>
+    <div class="live-meta"><span id="live-badge" class="live-badge offline"><span class="live-dot"></span><span id="live-badge-text">ULANMOQDA…</span></span>{% if is_teacher %}<span id="hands" class="pill live-hands" role="status" hidden></span><span class="pill"><span id="student-count">0</span> o‘quvchi efirda</span>{% endif %}</div></div>
   <noscript><div class="live-notice">Jonli dars ishlashi uchun brauzerda JavaScript yoqilgan bo‘lishi kerak.</div></noscript>
   <div id="notice" class="live-notice" role="alert" hidden></div>
   <div class="live-layout">
@@ -14,33 +15,34 @@
         <video id="main-video" autoplay playsinline muted hidden></video>
         <video id="pip-video" class="live-pip" autoplay playsinline muted hidden></video>
         <p id="placeholder" class="live-placeholder">{% if is_teacher %}Kamerani yoqing yoki ekranni ulashing{% else %}O‘qituvchi hali kamera yoki ekranni yoqmagan{% endif %}</p>
+        <p id="presenter" class="live-presenter" hidden></p>
         <div id="overlay" class="live-overlay" role="status"><p id="overlay-text">Ulanmoqda…</p><button id="overlay-button" class="button white" type="button" hidden></button></div>
         <div id="audio"></div>
       </div>
       <div class="live-controls">
-        {% if is_teacher %}
-        <button id="mic" class="button quiet" type="button" aria-pressed="false" disabled>Mikrofonni yoqish</button>
-        <button id="camera" class="button quiet" type="button" aria-pressed="false" disabled>Kamerani yoqish</button>
-        <button id="screen" class="button quiet" type="button" aria-pressed="false" disabled>Ekranni ulashish</button>
-        {% else %}<button id="unmute" class="button primary" type="button" hidden>Ovozni yoqish</button>{% endif %}
+        <button id="unmute" class="button primary" type="button" hidden>Ovozni yoqish</button>
+        {% if not is_teacher %}<button id="hand" class="button quiet" type="button" aria-pressed="false" disabled>✋ Qo‘l ko‘tarish</button>{% endif %}
+        <button id="mic" class="button quiet" type="button" aria-pressed="false" disabled{% if not is_teacher %} hidden{% endif %}>Mikrofonni yoqish</button>
+        {% if is_teacher %}<button id="camera" class="button quiet" type="button" aria-pressed="false" disabled>Kamerani yoqish</button>{% endif %}
+        <button id="screen" class="button quiet" type="button" aria-pressed="false" disabled{% if not is_teacher %} hidden{% endif %}>Ekranni ulashish</button>
         <button id="fullscreen" class="button quiet" type="button">To‘liq ekran</button>
         {% if is_teacher %}<form id="end-form" method="post" action="{% url 'live_end' lesson.pk %}">{% csrf_token %}<button class="button danger" type="submit">Darsni tugatish</button></form>
         {% else %}<a class="button danger" href="{% url 'live_index' %}">Darsdan chiqish</a>{% endif %}
       </div>
-      <div class="live-mic"><span id="mic-state" role="status" hidden></span>{% if is_teacher %}<meter id="mic-level" min="0" max="1" aria-label="Mikrofon ovozi balandligi" hidden></meter>{% endif %}</div>
+      <div class="live-mic"><span id="mic-state" role="status" hidden></span><meter id="mic-level" min="0" max="1" aria-label="Mikrofon ovozi balandligi" hidden></meter></div>
       <p id="stats" class="live-stats"></p>
+      {% if is_teacher %}<details class="panel live-students" open><summary>Efirdagi o‘quvchilar</summary><ul id="student-list"></ul><p class="hint">Ruxsat berilgan o‘quvchi mikrofonda gapira oladi va ekranini ulasha oladi.</p></details>{% endif %}
       <details id="settings" class="panel live-students"><summary>Video va ovoz sozlamalari</summary><div class="live-settings">
         {% if is_teacher %}
         <div class="field"><label for="camera-device">Kamera</label><select id="camera-device"><option value="">Standart</option></select></div>
-        <div class="field"><label for="mic-device">Mikrofon</label><select id="mic-device"><option value="">Standart</option></select></div>
         <div class="field"><label for="camera-size">Kamera sifati</label><select id="camera-size"><option value="2880">Eng yuqori (5K gacha)</option><option value="2160">4K</option><option value="1440">2K (1440p)</option><option value="1080">Full HD (1080p)</option><option value="720">HD (720p)</option></select></div>
-        <div class="field"><label for="screen-size">Ekran sifati</label><select id="screen-size"><option value="2880">Eng yuqori (5K gacha)</option><option value="2160">4K</option><option value="1440">2K (1440p)</option><option value="1080">Full HD (1080p)</option><option value="720">HD (720p)</option></select></div>
-        <p class="hint">Sifat kamerangiz va ekraningizning haqiqiy o‘lchamidan oshmaydi. Tasvir qotib qolsa, pastroq sifatni tanlang.</p>
         {% else %}
         <div class="field"><label for="watch-quality">Video sifati</label><select id="watch-quality"><option value="auto">Avtomatik (ekraningizga mos)</option><option value="high">Eng yuqori</option><option value="medium">O‘rtacha</option><option value="low">Past (internetni tejaydi)</option></select></div>
         {% endif %}
+        <div class="field"><label for="mic-device">Mikrofon</label><select id="mic-device"><option value="">Standart</option></select></div>
+        <div class="field"><label for="screen-size">Ekran sifati</label><select id="screen-size"><option value="2880">Eng yuqori (5K gacha)</option><option value="2160">4K</option><option value="1440">2K (1440p)</option><option value="1080">Full HD (1080p)</option><option value="720">HD (720p)</option></select></div>
+        <p class="hint">Sifat kamerangiz va ekraningizning haqiqiy o‘lchamidan oshmaydi. Tasvir qotib qolsa, pastroq sifatni tanlang.</p>
       </div></details>
-      {% if is_teacher %}<details class="panel live-students"><summary>Efirdagi o‘quvchilar</summary><ul id="student-list"></ul></details>{% endif %}
     </section>
     <section class="panel live-chat">
       <div class="panel-heading"><h2>Guruh chati</h2></div>

@@ -251,3 +251,18 @@ class LiveLesson(models.Model):
 
     def __str__(self):
         return f"{self.group} · {self.started_at:%d.%m.%Y %H:%M}"
+
+
+class LiveSpeaker(models.Model):
+    """Darsda qo‘l ko‘targan yoki gapirishga ruxsat olgan o‘quvchi. Yozuv yo‘q bo‘lsa, o‘quvchi faqat tomosha qiladi."""
+
+    lesson = models.ForeignKey(LiveLesson, on_delete=models.CASCADE, related_name="speakers")
+    student = models.ForeignKey(User, on_delete=models.CASCADE, related_name="live_speaker_records")
+    allowed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        verbose_name = "Darsda gapiruvchi"
+        verbose_name_plural = "Darsda gapiruvchilar"
+        constraints = [models.UniqueConstraint(fields=["lesson", "student"], name="one_speaker_record_per_lesson")]

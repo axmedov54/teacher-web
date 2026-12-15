@@ -69,6 +69,14 @@ Docker bilan: `.env` ga `LIVEKIT_API_URL=http://livekit:7880` va `LIVEKIT_NODE_I
 
 O‘z domeningiz bo‘lsa, uni `DJANGO_ALLOWED_HOSTS` ga yozing. Vercel’da fayl yuklash o‘chiq (disk faqat o‘qiladi): topshiriqqa matn, materialga havola qo‘shiladi.
 
+### O‘quvchi gapirishi va ekran ulashishi
+
+O‘quvchi «Qo‘l ko‘tarish»ni bosadi, o‘qituvchi «Efirdagi o‘quvchilar» ro‘yxatida ruxsat beradi (so‘rovsiz ham berish mumkin). Shundan keyin o‘quvchida mikrofon va ekran tugmalari chiqadi, kamera esa yo‘q. «To‘xtatish» bosilsa, LiveKit uning ovozi va ekranini darhol uzadi. Ruxsat `LiveSpeaker` jadvalida saqlanadi va faqat shu dars uchun amal qiladi.
+
+### Tarmoq yo‘li
+
+Ba’zi provayderlar UDP oqimini to‘sadi va ovoz ~18 soniya kechikadi. Shuning uchun `live-room.js` LiveKit’ga avval TCP orqali ulanadi, 3 soniyada ulanmasa UDP’ni ham qo‘shadi.
+
 ### Video sifati
 
 Dars sahifasidagi «Video va ovoz sozlamalari»da o‘qituvchi kamera va ekran sifatini (720p–5K) va qurilmalarni, o‘quvchi esa qabul qilish sifatini tanlaydi. Tugmalar ostida haqiqiy o‘lcham, tezlik va sifatni nima cheklayotgani ko‘rinadi.
